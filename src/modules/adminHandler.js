@@ -1009,6 +1009,41 @@ export async function handleAdminInteraction(interaction) {
     return interaction.update({ content: `✅ Категория тикетов привязана к <#${interaction.values[0]}>!`, components: [] });
   }
 
+  // ================= 6.4 ПУБЛИКАЦИЯ ВСЕХ ПАНЕЛЕЙ =================
+  if (interaction.isButton() && customId === 'adm_publish_all') {
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    let edited = 0;
+    let replaced = 0;
+    let skipped = 0;
+    const failed = [];
+
+    for (const p of PANELS_LIST) {
+      if (p.value === 'welcome_panel') continue;
+      try {
+        const res = await refreshSinglePanel(guild, p.value);
+        if (res === 'edited') edited++;
+        else if (res === 'replaced') replaced++;
+        else skipped++;
+      } catch (err) {
+        skipped++;
+        failed.push(p.label);
+      }
+    }
+
+    const summary =
+      `• ✏️ Обновлено на месте: **${edited}**\n` +
+      `• 📤 Переотправлено: **${replaced}**\n` +
+      `• ⚪ Без привязанного канала: **${skipped}**\n\n` +
+      (failed.length ? `⚠️ Ошибки: ${failed.join(', ')}` : 'Все привязанные панели обновлены без дублей.');
+
+    const embed = new EmbedBuilder()
+      .setTitle('📢 Публикация всех панелей завершена')
+      .setDescription(summary.slice(0, 4000))
+      .setColor('#57F287');
+    applyBotFooter(embed, guild.client);
+    return interaction.editReply({ embeds: [embed] });
+  }
+
   // ================= 6.5 ПРОВЕРКА НАСТРОЕК =================
   if (interaction.isButton() && customId === 'adm_check') {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });

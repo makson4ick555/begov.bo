@@ -78,9 +78,12 @@ export default {
       new ButtonBuilder().setCustomId('adm_master').setLabel('Мастер панелей').setEmoji('📟').setStyle(ButtonStyle.Success)
     );
 
-    // Ряд 6: Проверка настроек
+    // Ряд 6: Проверка настроек, редактор сообщений, публикация всех панелей
     const row6 = new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId('adm_check').setLabel('Проверка настроек').setEmoji('🔍').setStyle(ButtonStyle.Success)
+      new ButtonBuilder().setCustomId('adm_check').setLabel('Проверка настроек').setEmoji('🔍').setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId('med_open_link').setLabel('Редактор сообщения').setEmoji('✏️').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId('med_open_recent').setLabel('Изменить в этом канале').setEmoji('📋').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId('adm_publish_all').setLabel('Опубликовать все панели').setEmoji('📢').setStyle(ButtonStyle.Success)
     );
 
 

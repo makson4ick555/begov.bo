@@ -193,6 +193,37 @@ async function ensureSession(interaction) {
   return session;
 }
 
+async function errReply(interaction, content) {
+  if (interaction.isModalSubmit() || interaction.isRepliableButton?.()) {
+    return interaction.reply({ content, flags: MessageFlags.Ephemeral });
+  }
+  return interaction.update({ content, embeds: [], components: [] });
+}
+
+export async function openEditorForMessage(interaction, channelId, messageId) {
+  const channel = await interaction.guild.channels.fetch(channelId).catch(() => null);
+  if (!channel || !channel.isTextBased()) {
+    return errReply(interaction, '❌ Канал не найден.');
+  }
+
+  const message = await channel.messages.fetch(messageId).catch(() => null);
+  if (!message) {
+    return errReply(interaction, '❌ Сообщение не найдено (возможно, удалено).');
+  }
+  if (message.author.id !== interaction.client.user.id) {
+    return errReply(interaction, '❌ Бот умеет редактировать только **свои** сообщения.');
+  }
+
+  sessions.set(interaction.user.id, {
+    channelId,
+    messageId,
+    embedData: message.embeds[0]?.data ? JSON.parse(JSON.stringify(message.embeds[0].data)) : {},
+    components: message.components.map((row) => row.toJSON())
+  });
+
+  return renderEditor(interaction);
+}
+
 export async function startMessageEditor(interaction) {
   const link = interaction.options.getString('ссылка', true).trim();
   const match = link.match(/discord(?:\.com|app\.com)\/channels\/(\d+)\/(\d+)\/(\d+)/);
@@ -208,31 +239,86 @@ export async function startMessageEditor(interaction) {
     return interaction.reply({ content: '❌ Это сообщение с другого сервера.', flags: MessageFlags.Ephemeral });
   }
 
-  const channel = await interaction.guild.channels.fetch(channelId).catch(() => null);
-  if (!channel || !channel.isTextBased()) {
-    return interaction.reply({ content: '❌ Канал не найден.', flags: MessageFlags.Ephemeral });
+  return openEditorForMessage(interaction, channelId, messageId);
+}
+
+// ---------- Запуск редактора из админ-панели ----------
+export async function handleAdminEditorEntry(interaction) {
+  const { customId } = interaction;
+
+  if (customId === 'med_open_link') {
+    const modal = new ModalBuilder().setCustomId('med_modal_link').setTitle('Редактор сообщения по ссылке');
+    modal.addComponents(
+      new ActionRowBuilder().addComponents(
+        new TextInputBuilder()
+          .setCustomId('e_link')
+          .setLabel('Ссылка на сообщение бота')
+          .setPlaceholder('ПКМ по сообщению → Копировать ссылку')
+          .setStyle(TextInputStyle.Short)
+          .setRequired(true)
+      )
+    );
+    return interaction.showModal(modal);
   }
 
-  const message = await channel.messages.fetch(messageId).catch(() => null);
-  if (!message) {
-    return interaction.reply({ content: '❌ Сообщение не найдено (возможно, удалено).', flags: MessageFlags.Ephemeral });
-  }
-  if (message.author.id !== interaction.client.user.id) {
-    return interaction.reply({ content: '❌ Бот умеет редактировать только **свои** сообщения.', flags: MessageFlags.Ephemeral });
+  if (interaction.isModalSubmit() && customId === 'med_modal_link') {
+    const link = interaction.fields.getTextInputValue('e_link').trim();
+    const match = link.match(/discord(?:\.com|app\.com)\/channels\/(\d+)\/(\d+)\/(\d+)/);
+    if (!match || match[1] !== interaction.guild.id) {
+      return interaction.reply({
+        content: '❌ Некорректная ссылка или сообщение с другого сервера. Скопируйте ссылку так: ПКМ по сообщению → «Копировать ссылку на сообщение».',
+        flags: MessageFlags.Ephemeral
+      });
+    }
+    return openEditorForMessage(interaction, match[2], match[3]);
   }
 
-  sessions.set(interaction.user.id, {
-    channelId,
-    messageId,
-    embedData: message.embeds[0]?.data ? JSON.parse(JSON.stringify(message.embeds[0].data)) : {},
-    components: message.components.map((row) => row.toJSON())
-  });
+  if (customId === 'med_open_recent') {
+    const messages = await interaction.channel.messages.fetch({ limit: 50 }).catch(() => null);
+    if (!messages) {
+      return interaction.reply({ content: '❌ Не удалось прочитать сообщения канала.', flags: MessageFlags.Ephemeral });
+    }
 
-  return renderEditor(interaction);
+    const candidates = [...messages.values()]
+      .filter((m) => m.author.id === interaction.client.user.id && (m.embeds.length || m.components.length))
+      .slice(0, 25);
+
+    if (!candidates.length) {
+      return interaction.reply({ content: '❌ В этом канале нет сообщений бота. Используйте вариант «По ссылке».', flags: MessageFlags.Ephemeral });
+    }
+
+    const menu = new StringSelectMenuBuilder()
+      .setCustomId('med_recent_pick')
+      .setPlaceholder('Выбери сообщение бота для редактирования...')
+      .addOptions(candidates.map((m) => {
+        const e = m.embeds[0];
+        const label = (e?.title || e?.description || `Сообщение ${m.id}`).replace(/\n/g, ' ').slice(0, 100);
+        return { label: label || `Сообщение ${m.id}`, value: `${m.channelId}:${m.id}` };
+      }));
+
+    return interaction.reply({
+      content: '📋 **Выбери сообщение из последних в этом канале:**',
+      components: [new ActionRowBuilder().addComponents(menu)],
+      flags: MessageFlags.Ephemeral
+    });
+  }
+
+  if (interaction.isStringSelectMenu() && customId === 'med_recent_pick') {
+    const [channelId, messageId] = interaction.values[0].split(':');
+    return openEditorForMessage(interaction, channelId, messageId);
+  }
+
+  return interaction.reply({ content: '❓ Неизвестное действие.', flags: MessageFlags.Ephemeral });
 }
 
 export async function handleMessageEditorInteraction(interaction) {
   const { customId } = interaction;
+
+  // Запуск редактора из админ-панели (сессии ещё нет)
+  if (customId === 'med_open_link' || customId === 'med_open_recent' || customId === 'med_modal_link' || customId === 'med_recent_pick') {
+    return handleAdminEditorEntry(interaction);
+  }
+
   const session = await ensureSession(interaction);
   if (!session) return;
 
