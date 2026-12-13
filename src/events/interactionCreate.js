@@ -17,6 +17,7 @@ import { handleCuratorInteraction } from '../modules/curatorHandler.js';
 import { handleTicketsCheatInteraction } from '../modules/ticketsCheatHandler.js';
 import { handleScladNewsInteraction } from '../modules/scladNewsHandler.js';
 import { handleEmbedBuilderInteraction } from '../modules/embedBuilderHandler.js';
+import { handleMessageEditorInteraction } from '../modules/messageEditorHandler.js';
 
 export default {
   name: 'interactionCreate',
@@ -40,6 +41,11 @@ export default {
     if (!id) return;
 
     try {
+      // 1.5 Универсальный редактор сообщений (/edit)
+      if (id.startsWith('med_')) {
+        return await handleMessageEditorInteraction(interaction);
+      }
+
       // 2. Конструктор /embed
       if (id.startsWith('emb_')) {
         return await handleEmbedBuilderInteraction(interaction);

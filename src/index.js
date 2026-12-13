@@ -12,6 +12,7 @@ import adminCommand from './commands/admin.js';
 import profileCommand from './commands/profile.js';
 import embedCommand from './commands/embed.js';
 import warnPanelCommand from './commands/warnpanel.js';
+import editCommand from './commands/edit.js';
 
 const client = new Client({
   intents: [
@@ -28,6 +29,7 @@ client.commands.set(adminCommand.data.name, adminCommand);
 client.commands.set(profileCommand.data.name, profileCommand);
 client.commands.set(embedCommand.data.name, embedCommand);
 client.commands.set(warnPanelCommand.data.name, warnPanelCommand);
+client.commands.set(editCommand.data.name, editCommand);
 
 client.once(readyEvent.name, (...args) => readyEvent.execute(...args, client));
 client.on(memberAddEvent.name, (...args) => memberAddEvent.execute(...args, client));
