@@ -15,7 +15,7 @@ export default {
         Routes.applicationGuildCommands(process.env.CLIENT_ID, process.env.GUILD_ID),
         { body: commandsData }
       );
-      console.log('✅ Слэш-команды (/admin, /profile, /embed) зарегистрированы на сервере.');
+      console.log(`✅ Слэш-команды (${commandsData.length} шт.) зарегистрированы на сервере.`);
     } catch (error) {
       console.error('❌ Ошибка регистрации команд:', error);
     }

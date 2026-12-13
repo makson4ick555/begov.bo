@@ -78,13 +78,18 @@ export default {
       new ButtonBuilder().setCustomId('adm_master').setLabel('Мастер панелей').setEmoji('📟').setStyle(ButtonStyle.Success)
     );
 
+    // Ряд 6: Проверка настроек
+    const row6 = new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId('adm_check').setLabel('Проверка настроек').setEmoji('🔍').setStyle(ButtonStyle.Success)
+    );
+
 
     await interaction.deferReply({ ephemeral: true });
     await interaction.deleteReply().catch(() => null);
 
     const msg = await interaction.channel.send({
       embeds: [embed],
-      components: [row1, row2, row3, row4, row5]
+      components: [row1, row2, row3, row4, row5, row6]
     });
     await msg.pin().catch(() => null);
   }

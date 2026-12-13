@@ -13,7 +13,12 @@ export default {
     const targetUser = interaction.options.getUser('игрок') || interaction.user;
     const targetMember = await interaction.guild.members.fetch(targetUser.id).catch(() => null);
 
-    const { data: uRow } = await supabase.from('users').select('*').eq('discord_id', targetUser.id).single();
+    const { data: uRow } = await supabase
+      .from('users')
+      .select('*')
+      .eq('guild_id', interaction.guild.id)
+      .eq('discord_id', targetUser.id)
+      .maybeSingle();
 
     const totalSec = Number(uRow?.voice_seconds || 0);
     const hours = Math.floor(totalSec / 3600);

@@ -2,11 +2,13 @@ import { supabase } from '../config/supabase.js';
 
 const configCache = new Map();
 
-export function applyBotFooter(embed) {
+export const BOT_FOOTER_TEXT = 'Begov Bot • Begov Family System';
+
+export function applyBotFooter(embed, footerText = BOT_FOOTER_TEXT) {
   if (!embed) return embed;
-  return embed.setFooter({
-    text: 'Begov Bot • Begov Family System'
-  });
+  const text = typeof footerText === 'string' ? footerText.slice(0, 2048) : BOT_FOOTER_TEXT;
+  if (!text) return embed;
+  return embed.setFooter({ text });
 }
 
 
@@ -36,7 +38,9 @@ export async function getGuildConfig(guildId) {
       join_roles: { capt: [], rp: [] },
       requirements: {},
       rank_forms: {},
+      rankup_forms: {},
       curator_forms: {},
+      role_nav: {},
       curator_norms: {},
       curator_reports_period: 14,
       sclad_items: [],

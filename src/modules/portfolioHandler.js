@@ -177,7 +177,7 @@ export async function handlePortfolioInteraction(interaction) {
         guild_id: guild.id,
         portfolio_channel_id: portChannel.id,
         tier_level: labelName
-      }]);
+      }], { onConflict: 'guild_id,discord_id' });
 
       const welcomeEmbed = new EmbedBuilder()
         .setTitle(`📁 Личный портфель: ${member.displayName}`)

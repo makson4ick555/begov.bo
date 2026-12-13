@@ -275,7 +275,7 @@ export async function handlePointsShopInteraction(interaction) {
       .eq('id', ticket.id);
 
     if (isOk) {
-      let { data: uRow } = await supabase.from('users').select('*').eq('discord_id', ticket.user_id).single();
+      let { data: uRow } = await supabase.from('users').select('*').eq('guild_id', guild.id).eq('discord_id', ticket.user_id).maybeSingle();
       if (!uRow) {
         const { data: created } = await supabase
           .from('users')
@@ -292,6 +292,7 @@ export async function handlePointsShopInteraction(interaction) {
           points: (uRow.points || 0) + addPts,
           mp_count: isMp ? (uRow.mp_count || 0) + 1 : (uRow.mp_count || 0)
         })
+        .eq('guild_id', guild.id)
         .eq('discord_id', ticket.user_id);
     }
 
@@ -329,7 +330,7 @@ export async function handlePointsShopInteraction(interaction) {
       return interaction.reply({ content: '🛒 В магазине пока нет товаров.', flags: MessageFlags.Ephemeral });
     }
 
-    const { data: uRow } = await supabase.from('users').select('points').eq('discord_id', user.id).single();
+    const { data: uRow } = await supabase.from('users').select('points').eq('guild_id', guild.id).eq('discord_id', user.id).maybeSingle();
     const balance = uRow?.points || 0;
 
     const menu = new StringSelectMenuBuilder()
@@ -356,7 +357,7 @@ export async function handlePointsShopInteraction(interaction) {
     const { data: item } = await supabase.from('shop_and_tasks').select('*').eq('id', itemId).single();
     if (!item) return interaction.reply({ content: '❌ Товар не найден.', flags: MessageFlags.Ephemeral });
 
-    const { data: uRow } = await supabase.from('users').select('*').eq('discord_id', user.id).single();
+    const { data: uRow } = await supabase.from('users').select('*').eq('guild_id', guild.id).eq('discord_id', user.id).maybeSingle();
     const balance = uRow?.points || 0;
 
     if (balance < item.points_amount) {
@@ -367,7 +368,7 @@ export async function handlePointsShopInteraction(interaction) {
     }
 
     const newBalance = balance - item.points_amount;
-    await supabase.from('users').update({ points: newBalance }).eq('discord_id', user.id);
+    await supabase.from('users').update({ points: newBalance }).eq('guild_id', guild.id).eq('discord_id', user.id);
 
     if (item.role_id) {
       await member.roles.add(item.role_id).catch(() => null);

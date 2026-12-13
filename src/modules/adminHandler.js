@@ -23,7 +23,7 @@ import {
   applyBotFooter
 } from '../utils/configManager.js';
 import { sendLog } from '../utils/logger.js';
-import { RANK_APPS_CONFIG } from './rankAppHandler.js';
+import { RANK_APPS_CONFIG, RANK_DIRECTIONS } from './rankAppHandler.js';
 import { CURATOR_DEPARTMENTS } from './curatorHandler.js';
 
 const CHANNEL_SLOTS = {
@@ -94,8 +94,45 @@ const PANELS_LIST = [
   { label: '📦 Сдача отчёта на скупку', description: 'Ставить в канал #скупка', value: 'buyout_panel' },
   { label: '🏖 Оформление АФК и Отпуска', description: 'Ставить в канал #афк-отпуск', value: 'afk_panel' },
   { label: '💡 Предложения и Вопросы лидеру', description: 'Ставить в канал #предложения-и-вопросы', value: 'suggest_panel' },
-  { label: '📣 Панель создания сборов (Стафф)', description: 'Ставить в канал для создания сборов', value: 'event_create_panel' }
+  { label: '📣 Панель создания сборов (Стафф)', description: 'Ставить в канал для создания сборов', value: 'event_create_panel' },
+  { label: '📑 Информация для кураторов', description: 'Обязанности, отчёты, нормы и дедлайны кураторов', value: 'curator_info_panel' },
+  { label: '🏰 Информация о семье (Majestic)', description: 'Основная инфа семьи: сервер, состав, направления', value: 'majestic_info_panel' }
 ];
+
+const PANEL_DEFAULTS = {
+  curator_info_panel: {
+    title: '📑 Информация для кураторов отделов',
+    description:
+      '**Кто такой куратор отдела?**\n' +
+      'Куратор (8–9 ранг) отвечает за свой отдел: набор, активность, нормы и отчётность перед руководством семьи.\n\n' +
+      '**📋 Обязанности куратора:**\n' +
+      '• Вести состав отдела и следить за активностью игроков.\n' +
+      '• Принимать новичков в отдел и помогать им адаптироваться.\n' +
+      '• Следить за выполнением норм отдела (набор, мероприятия, склад).\n' +
+      '• Проводить собрания отдела и доводить новости руководства.\n' +
+      '• Своевременно сдавать отчёты по своему отделу.\n\n' +
+      '**📨 Как сдать отчёт:**\n' +
+      '1. Нажми кнопку «Отправить отчёт» в канале задач кураторов.\n' +
+      '2. Выбери свой отдел и укажи отчётный период.\n' +
+      '3. Заполни показатели по нормам и приложи ссылку на отчёт (Яндекс.Диск / Google Диск).\n' +
+      '4. Отчёт уйдёт в канал отдела на проверку Leader Staff.\n\n' +
+      '**⏰ Дедлайны:** период сдачи настраивается руководством (по умолчанию 14 дней). За 1 день до дедлайна бот пришлёт напоминание в ЛС тем, кто не сдал.\n\n' +
+      '**⚠️ Важно:** отчёт без ссылки на диск или с пустыми нормами будет отклонён. При отклонении бот пришлёт причину — исправь и отправь отчёт заново.',
+    color: '#5865F2'
+  },
+  majestic_info_panel: {
+    title: '🏰 Begov Family — Majestic RP | Orlando',
+    description:
+      '**⚔️ О семье:** мы — активная семья на сервере **Majestic RP (Orlando)**. Наша сила — в дисциплине, командной игре и постоянном развитии состава.\n\n' +
+      '**🎭 Направления семьи:**\n' +
+      '• **Capt** — основной стрелковый состав: капты, бизвары, ВЗХ. Для тех, кто любит экшен.\n' +
+      '• **RP** — ролевые мероприятия: семейные МП, контракты, встречи. Для тех, кто любит отыгрыш.\n\n' +
+      '**🎖 Как попасть в семью:** подай заявку через канал заявок, дождись обзвона и покажи свои навыки. После принятия тебя встретит куратор отдела.\n\n' +
+      '**⭐ Баллы и повышение:** за активность (войс, МП, сборы, помощь семье) ты получаешь баллы. Баллы тратятся в магазине семьи и открывают путь к повышению ранга — от Test до Leader.\n\n' +
+      '**📜 Устав:** обязательный документ каждого члена семьи. Незнание правил не освобождает от ответственности.',
+    color: '#5865F2'
+  }
+};
 
 export async function handleAdminInteraction(interaction) {
   const { customId, guild, user } = interaction;
@@ -285,7 +322,7 @@ export async function handleAdminInteraction(interaction) {
 
   if (interaction.isStringSelectMenu() && customId === 'adm_edit_panel_select') {
     const panelKey = interaction.values[0];
-    const panel = await getPanelConfig(guild.id, panelKey);
+    const panel = await getPanelConfig(guild.id, panelKey, PANEL_DEFAULTS[panelKey] || {});
     const modal = new ModalBuilder().setCustomId(`adm_modal_panel:${panelKey}`).setTitle('Редактор панели');
     modal.addComponents(
       new ActionRowBuilder().addComponents(
@@ -299,6 +336,9 @@ export async function handleAdminInteraction(interaction) {
       ),
       new ActionRowBuilder().addComponents(
         new TextInputBuilder().setCustomId('p_color').setLabel('Цвет HEX (#5865F2)').setStyle(TextInputStyle.Short).setValue(panel.color || '#5865F2').setRequired(false)
+      ),
+      new ActionRowBuilder().addComponents(
+        new TextInputBuilder().setCustomId('p_thumb').setLabel('Мини-картинка справа: thumbnail (URL)').setStyle(TextInputStyle.Short).setValue(panel.extra_data?.thumbnail || '').setRequired(false)
       )
     );
     return interaction.showModal(modal);
@@ -312,10 +352,43 @@ export async function handleAdminInteraction(interaction) {
     const image_url = imgRaw.startsWith('http') ? imgRaw : null;
     const colRaw = interaction.fields.getTextInputValue('p_color').trim();
     const color = /^#[0-9A-F]{6}$/i.test(colRaw) ? colRaw : '#5865F2';
+    const thumbRaw = interaction.fields.getTextInputValue('p_thumb').trim();
+    const currentPanel = await getPanelConfig(guild.id, panelKey, PANEL_DEFAULTS[panelKey] || {});
+    const extra_data = { ...(currentPanel.extra_data || {}), thumbnail: thumbRaw.startsWith('http') ? thumbRaw : null };
 
-    await updatePanelConfig(guild.id, panelKey, { title, description, image_url, color });
+    await updatePanelConfig(guild.id, panelKey, { title, description, image_url, color, extra_data });
     await refreshSinglePanel(guild, panelKey);
-    return interaction.reply({ content: `✅ Панель \`${panelKey}\` сохранена и автоматически обновлена в канале!`, flags: MessageFlags.Ephemeral });
+
+    const uploadRow = new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(`adm_img_upload:${panelKey}`).setLabel('Загрузить свою картинку').setEmoji('🖼').setStyle(ButtonStyle.Primary)
+    );
+    return interaction.reply({
+      content: `✅ Панель \`${panelKey}\` сохранена и обновлена в канале!\n💡 Не хотите возиться с URL? Нажмите кнопку ниже и просто отправьте картинку в чат.`,
+      components: [uploadRow],
+      flags: MessageFlags.Ephemeral
+    });
+  }
+
+  if (interaction.isButton() && customId.startsWith('adm_img_upload:')) {
+    const panelKey = customId.split(':')[1];
+    await interaction.update({ content: '🖼 **Отправьте картинку в этот канал в течение 60 секунд** (вложением, не ссылкой). Бот автоматически возьмёт её для панели.', components: [] });
+
+    const filter = (m) => m.author.id === user.id && m.attachments.size > 0;
+    try {
+      const collected = await interaction.channel.awaitMessages({ filter, max: 1, time: 60_000, errors: ['time'] });
+      const msg = collected.first();
+      const file = msg.attachments.find((a) => a.contentType && a.contentType.startsWith('image/'));
+      if (!file) {
+        return interaction.editReply({ content: '❌ Это не картинка. Попробуйте ещё раз через редактор панели.' });
+      }
+      await updatePanelConfig(guild.id, panelKey, { image_url: file.url });
+      await refreshSinglePanel(guild, panelKey);
+      await interaction.editReply({ content: `✅ Картинка сохранена и установлена на панель \`${panelKey}\`!` });
+      await msg.delete().catch(() => null);
+    } catch {
+      await interaction.editReply({ content: '⌛ Время ожидания картинки истекло. Попробуйте ещё раз.' });
+    }
+    return;
   }
 
   if (interaction.isButton() && customId === 'adm_master') {
@@ -419,15 +492,51 @@ export async function handleAdminInteraction(interaction) {
   if (interaction.isButton() && customId === 'adm_promo_matrix') {
     const row = new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId('adm_pm_add').setLabel('Матрица: Роль → Роль').setEmoji('🔄').setStyle(ButtonStyle.Primary),
+      new ButtonBuilder().setCustomId('adm_pm_list').setLabel('Список правил').setEmoji('📋').setStyle(ButtonStyle.Secondary),
       new ButtonBuilder().setCustomId('adm_pm_req').setLabel('Требования на ранг').setEmoji('📊').setStyle(ButtonStyle.Primary),
       new ButtonBuilder().setCustomId('adm_pm_form').setLabel('Поля заявки на ранг').setEmoji('📝').setStyle(ButtonStyle.Secondary),
       new ButtonBuilder().setCustomId('adm_pm_rev').setLabel('Проверяющие по рангам').setEmoji('👮').setStyle(ButtonStyle.Secondary)
     );
+    const row2 = new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId('adm_ruform').setLabel('Поля отчёта на повышение').setEmoji('📈').setStyle(ButtonStyle.Secondary)
+    );
     return interaction.reply({
-      content: '🎖 **Настройка повышений, требований и анкет (без правки кода):**',
-      components: [row],
+      content:
+        '🎖 **Настройка повышений, требований и анкет (без правки кода):**\n' +
+        '💡 При одобрении бот **сам** выдаёт роли по матрице «роль → роль» и настроенным рангам — проверяющему ничего выбирать не нужно.',
+      components: [row, row2],
       flags: MessageFlags.Ephemeral
     });
+  }
+
+  if (interaction.isButton() && customId === 'adm_pm_list') {
+    const config = await getGuildConfig(guild.id);
+    const rules = Object.entries(config?.promotions || {});
+    if (!rules.length) {
+      return interaction.update({ content: '📋 Матрица повышений пуста. Добавьте правила кнопкой «Матрица: Роль → Роль».', components: [] });
+    }
+    const embed = new EmbedBuilder()
+      .setTitle('🔄 Матрица повышений (роль → роль)')
+      .setDescription(rules.map(([from, to]) => `• <@&${from}> → <@&${to}>`).join('\n').slice(0, 4000))
+      .setColor('#5865F2');
+    applyBotFooter(embed, guild.client);
+    const menu = new StringSelectMenuBuilder()
+      .setCustomId('adm_pm_del')
+      .setPlaceholder('Выбери правило для удаления...')
+      .addOptions(rules.slice(0, 25).map(([from, to]) => ({
+        label: `${from} → ${to}`.slice(0, 100),
+        value: from
+      })));
+    return interaction.update({ content: null, embeds: [embed], components: [new ActionRowBuilder().addComponents(menu)] });
+  }
+
+  if (interaction.isStringSelectMenu() && customId === 'adm_pm_del') {
+    const fromId = interaction.values[0];
+    const config = await getGuildConfig(guild.id);
+    const rules = { ...(config?.promotions || {}) };
+    delete rules[fromId];
+    await updateGuildConfig(guild.id, 'promotions', null, rules);
+    return interaction.update({ content: `✅ Правило удалено: <@&${fromId}> → …`, components: [] });
   }
 
   if (interaction.isButton() && customId === 'adm_pm_add') {
@@ -492,17 +601,21 @@ export async function handleAdminInteraction(interaction) {
 
   if (interaction.isStringSelectMenu() && customId === 'adm_form_pick_rank') {
     const rankKey = interaction.values[0];
-    const row = new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId(`adm_rf_add:${rankKey}`).setLabel('Добавить поле').setEmoji('➕').setStyle(ButtonStyle.Success),
-      new ButtonBuilder().setCustomId(`adm_rf_del:${rankKey}`).setLabel('Удалить последнее').setEmoji('➖').setStyle(ButtonStyle.Danger),
-      new ButtonBuilder().setCustomId(`adm_rf_reset:${rankKey}`).setLabel('Сбросить на стандартные').setEmoji('🔄').setStyle(ButtonStyle.Secondary)
-    );
-    return interaction.update({ content: `📝 **Редактор полей модалки для \`${rankKey}\`:**`, components: [row] });
+    return showFieldEditor(interaction, 'rank', rankKey);
   }
 
-  if (interaction.isButton() && customId.startsWith('adm_rf_add:')) {
-    const rankKey = customId.split(':')[1];
-    const modal = new ModalBuilder().setCustomId(`adm_rf_save:${rankKey}`).setTitle('Новое поле анкеты');
+  if (interaction.isButton() && customId === 'adm_ruform') {
+    return showFieldEditor(interaction, 'rankup', 'rankup');
+  }
+
+  if (interaction.isStringSelectMenu() && customId === 'adm_cur_form_dept') {
+    return showFieldEditor(interaction, 'cur', interaction.values[0]);
+  }
+
+  // ----- Универсальный редактор полей форм (админ-панель) -----
+  if (interaction.isButton() && customId.startsWith('adm_fe_add:')) {
+    const [, kind, key] = customId.split(':');
+    const modal = new ModalBuilder().setCustomId(`adm_fe_save:${kind}:${key}`).setTitle('Новое поле формы');
     modal.addComponents(
       new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('f_lbl').setLabel('Название поля (label, ≤ 45)').setStyle(TextInputStyle.Short).setRequired(true)),
       new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('f_stl').setLabel('Стиль: short или paragraph').setStyle(TextInputStyle.Short).setValue('paragraph').setRequired(true)),
@@ -513,66 +626,244 @@ export async function handleAdminInteraction(interaction) {
     return interaction.showModal(modal);
   }
 
-  if (interaction.isModalSubmit() && customId.startsWith('adm_rf_save:')) {
-    const rankKey = customId.split(':')[1];
+  if (interaction.isModalSubmit() && customId.startsWith('adm_fe_save:')) {
+    const [, kind, key] = customId.split(':');
+    const section = FIELD_EDITOR_SECTIONS[kind];
     const config = await getGuildConfig(guild.id);
-    const list = Array.isArray(config?.rank_forms?.[rankKey]) ? [...config.rank_forms[rankKey]] : [];
+    const list = Array.isArray(config?.[section]?.[key]) ? [...config[section][key]] : [];
+    if (list.length >= 5) {
+      return interaction.reply({ content: '❌ Максимум 5 полей в одной форме (ограничение Discord).', flags: MessageFlags.Ephemeral });
+    }
     list.push({
-      id: `rf_${Date.now()}`,
+      id: `fld_${Date.now()}`,
       label: interaction.fields.getTextInputValue('f_lbl').slice(0, 45),
       style: interaction.fields.getTextInputValue('f_stl').toLowerCase().includes('short') ? 'short' : 'paragraph',
       required: ['да', 'yes', '1'].includes(interaction.fields.getTextInputValue('f_req').toLowerCase().trim()),
-      placeholder: interaction.fields.getTextInputValue('f_plc').trim(),
+      placeholder: interaction.fields.getTextInputValue('f_plc').trim().slice(0, 100),
       target: interaction.fields.getTextInputValue('f_trg').toLowerCase().trim() || 'embed'
     });
-    await updateGuildConfig(guild.id, 'rank_forms', rankKey, list);
-    return interaction.reply({ content: `✅ Поле добавлено в анкету \`${rankKey}\` (всего полей: ${list.length}).`, flags: MessageFlags.Ephemeral });
+    await updateGuildConfig(guild.id, section, key, list);
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    await interaction.deleteReply().catch(() => null);
+    return showFieldEditor(interaction, kind, key);
   }
 
-  if (interaction.isButton() && customId.startsWith('adm_rf_del:')) {
-    const rankKey = customId.split(':')[1];
+  if (interaction.isStringSelectMenu() && customId.startsWith('adm_fe_sel:')) {
+    const [, kind, key] = customId.split(':');
+    const idx = parseInt(interaction.values[0], 10);
+    const section = FIELD_EDITOR_SECTIONS[kind];
     const config = await getGuildConfig(guild.id);
-    const list = Array.isArray(config?.rank_forms?.[rankKey]) ? [...config.rank_forms[rankKey]] : [];
-    list.pop();
-    await updateGuildConfig(guild.id, 'rank_forms', rankKey, list);
-    return interaction.update({ content: `✅ Последнее поле удалено из \`${rankKey}\`.`, components: [] });
+    const list = Array.isArray(config?.[section]?.[key]) ? config[section][key] : [];
+    const f = list[idx];
+    if (!f) return interaction.update({ content: '❌ Поле не найдено, обновите редактор.', components: [] });
+
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(`adm_fe_edit:${kind}:${key}:${idx}`).setLabel('Изменить').setEmoji('✏️').setStyle(ButtonStyle.Primary),
+      new ButtonBuilder().setCustomId(`adm_fe_up:${kind}:${key}:${idx}`).setLabel('Выше').setEmoji('⬆️').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId(`adm_fe_down:${kind}:${key}:${idx}`).setLabel('Ниже').setEmoji('⬇️').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId(`adm_fe_del:${kind}:${key}:${idx}`).setLabel('Удалить').setEmoji('🗑').setStyle(ButtonStyle.Danger)
+    );
+    return interaction.update({
+      content: `📝 Поле **${idx + 1}. ${f.label}**\nЧто с ним сделать?`,
+      components: [row]
+    });
   }
 
-  if (interaction.isButton() && customId.startsWith('adm_rf_reset:')) {
-    const rankKey = customId.split(':')[1];
-    await updateGuildConfig(guild.id, 'rank_forms', rankKey, []);
-    return interaction.update({ content: `✅ Анкета \`${rankKey}\` сброшена на стандартные поля.`, components: [] });
+  if (interaction.isButton() && customId.startsWith('adm_fe_edit:')) {
+    const [, kind, key, idxStr] = customId.split(':');
+    const section = FIELD_EDITOR_SECTIONS[kind];
+    const config = await getGuildConfig(guild.id);
+    const list = Array.isArray(config?.[section]?.[key]) ? config[section][key] : [];
+    const f = list[parseInt(idxStr, 10)];
+    if (!f) return interaction.reply({ content: '❌ Поле не найдено.', flags: MessageFlags.Ephemeral });
+
+    const modal = new ModalBuilder().setCustomId(`adm_fe_edit_save:${kind}:${key}:${idxStr}`).setTitle('Изменение поля');
+    modal.addComponents(
+      new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('f_lbl').setLabel('Название поля (label, ≤ 45)').setStyle(TextInputStyle.Short).setValue(f.label).setRequired(true)),
+      new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('f_stl').setLabel('Стиль: short или paragraph').setStyle(TextInputStyle.Short).setValue(f.style || 'paragraph').setRequired(true)),
+      new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('f_req').setLabel('Обязательное? (да / нет)').setStyle(TextInputStyle.Short).setValue(f.required ? 'да' : 'нет').setRequired(true)),
+      new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('f_plc').setLabel('Подсказка внутри (placeholder)').setStyle(TextInputStyle.Short).setValue(f.placeholder || '').setRequired(false)),
+      new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('f_trg').setLabel('Куда писать: embed / log / db / all').setStyle(TextInputStyle.Short).setValue(f.target || 'embed').setRequired(true))
+    );
+    return interaction.showModal(modal);
   }
 
+  if (interaction.isModalSubmit() && customId.startsWith('adm_fe_edit_save:')) {
+    const [, kind, key, idxStr] = customId.split(':');
+    const idx = parseInt(idxStr, 10);
+    const section = FIELD_EDITOR_SECTIONS[kind];
+    const config = await getGuildConfig(guild.id);
+    const list = Array.isArray(config?.[section]?.[key]) ? [...config[section][key]] : [];
+    if (!list[idx]) return interaction.reply({ content: '❌ Поле не найдено.', flags: MessageFlags.Ephemeral });
+    list[idx] = {
+      ...list[idx],
+      label: interaction.fields.getTextInputValue('f_lbl').slice(0, 45),
+      style: interaction.fields.getTextInputValue('f_stl').toLowerCase().includes('short') ? 'short' : 'paragraph',
+      required: ['да', 'yes', '1'].includes(interaction.fields.getTextInputValue('f_req').toLowerCase().trim()),
+      placeholder: interaction.fields.getTextInputValue('f_plc').trim().slice(0, 100),
+      target: interaction.fields.getTextInputValue('f_trg').toLowerCase().trim() || 'embed'
+    };
+    await updateGuildConfig(guild.id, section, key, list);
+    await interaction.deferUpdate();
+    return showFieldEditor(interaction, kind, key);
+  }
+
+  if (interaction.isButton() && (customId.startsWith('adm_fe_up:') || customId.startsWith('adm_fe_down:') || customId.startsWith('adm_fe_del:'))) {
+    const parts = customId.split(':');
+    const action = parts[0];
+    const [, kind, key, idxStr] = parts;
+    const idx = parseInt(idxStr, 10);
+    const section = FIELD_EDITOR_SECTIONS[kind];
+    const config = await getGuildConfig(guild.id);
+    const list = Array.isArray(config?.[section]?.[key]) ? [...config[section][key]] : [];
+    if (!list[idx]) return interaction.update({ content: '❌ Поле не найдено, обновите редактор.', components: [] });
+
+    if (action === 'adm_fe_up' && idx > 0) {
+      [list[idx - 1], list[idx]] = [list[idx], list[idx - 1]];
+    } else if (action === 'adm_fe_down' && idx < list.length - 1) {
+      [list[idx + 1], list[idx]] = [list[idx], list[idx + 1]];
+    } else if (action === 'adm_fe_del') {
+      list.splice(idx, 1);
+    }
+
+    await updateGuildConfig(guild.id, section, key, list);
+    return showFieldEditor(interaction, kind, key);
+  }
+
+  if (interaction.isButton() && customId.startsWith('adm_fe_reset:')) {
+    const [, kind, key] = customId.split(':');
+    await updateGuildConfig(guild.id, FIELD_EDITOR_SECTIONS[kind], key, []);
+    return showFieldEditor(interaction, kind, key);
+  }
+
+  // ----- Проверяющие: по рангу и направлению -----
   if (interaction.isButton() && customId === 'adm_pm_rev') {
     const menu = new StringSelectMenuBuilder()
       .setCustomId('adm_rev_pick_rank')
       .setPlaceholder('Выбери ранг для назначения проверяющих...')
       .addOptions(RANK_APPS_CONFIG.map((r) => ({ label: r.label, value: String(r.num), emoji: '👮' })));
-    return interaction.update({ content: '👮 Выбери ранг:', components: [new ActionRowBuilder().addComponents(menu)] });
+    return interaction.update({ content: '👮 **Шаг 1:** Выбери ранг:', components: [new ActionRowBuilder().addComponents(menu)] });
   }
 
   if (interaction.isStringSelectMenu() && customId === 'adm_rev_pick_rank') {
-    const rankNum = interaction.values[0];
-    const picker = new RoleSelectMenuBuilder().setCustomId(`adm_rev_save:${rankNum}`).setPlaceholder('Выбери роли-проверяющие...').setMinValues(1).setMaxValues(10);
-    return interaction.update({ content: `👮 Выбери роли, которые проверяют заявки и повышения на **${rankNum} ранг**:`, components: [new ActionRowBuilder().addComponents(picker)] });
+    const rankNum = parseInt(interaction.values[0], 10);
+    const config = await getGuildConfig(guild.id);
+    const cur = config?.reviewers?.[String(rankNum)];
+    const curText = describeReviewers(cur);
+
+    if (rankNum >= 5) {
+      const dirMenu = new StringSelectMenuBuilder()
+        .setCustomId(`adm_rev_pick_dir:${rankNum}`)
+        .setPlaceholder('Выбери направление/отдел...')
+        .addOptions(RANK_DIRECTIONS.map((d) => ({ label: d.label, value: d.key })));
+      return interaction.update({
+        content: `👮 **Шаг 2 (ранг ${rankNum}):** Выбери направление.\nТекущие проверяющие: ${curText}`,
+        components: [new ActionRowBuilder().addComponents(dirMenu)]
+      });
+    }
+
+    const picker = new RoleSelectMenuBuilder().setCustomId(`adm_rev_save:${rankNum}:none`).setPlaceholder('Выбери роли-проверяющие...').setMinValues(1).setMaxValues(10);
+    return interaction.update({
+      content: `👮 Выбери роли, которые проверяют заявки и повышения на **${rankNum} ранг**.\nТекущие проверяющие: ${curText}`,
+      components: [new ActionRowBuilder().addComponents(picker)]
+    });
+  }
+
+  if (interaction.isStringSelectMenu() && customId.startsWith('adm_rev_pick_dir:')) {
+    const rankNum = customId.split(':')[1];
+    const dirKey = interaction.values[0];
+    const config = await getGuildConfig(guild.id);
+    const cur = config?.reviewers?.[rankNum];
+    const curForDir = cur && !Array.isArray(cur) ? cur[dirKey] : null;
+    const curText = Array.isArray(curForDir) && curForDir.length ? curForDir.map((id) => `<@&${id}>`).join(', ') : '*не заданы*';
+
+    const picker = new RoleSelectMenuBuilder().setCustomId(`adm_rev_save:${rankNum}:${dirKey}`).setPlaceholder('Выбери роли-проверяющие...').setMinValues(1).setMaxValues(10);
+    return interaction.update({
+      content: `👮 Проверяющие для **ранга ${rankNum}** / направления **${dirKey.toUpperCase()}**.\nСейчас: ${curText}\n\nВыбери новые роли (старые заменятся):`,
+      components: [new ActionRowBuilder().addComponents(picker)]
+    });
   }
 
   if (interaction.isRoleSelectMenu() && customId.startsWith('adm_rev_save:')) {
-    const rankNum = customId.split(':')[1];
-    await updateGuildConfig(guild.id, 'reviewers', rankNum, interaction.values);
-    return interaction.update({ content: `✅ Проверяющие для **${rankNum} ранга** сохранены!`, components: [] });
+    const [, rankNum, dirKey] = customId.split(':');
+    const config = await getGuildConfig(guild.id);
+    let cur = config?.reviewers?.[rankNum] || {};
+
+    if (dirKey === 'none') {
+      cur = interaction.values;
+    } else {
+      const obj = (cur && !Array.isArray(cur)) ? { ...cur } : {};
+      obj[dirKey] = interaction.values;
+      cur = obj;
+    }
+
+    await updateGuildConfig(guild.id, 'reviewers', rankNum, cur);
+    return interaction.update({
+      content: `✅ Проверяющие для **ранга ${rankNum}**${dirKey !== 'none' ? ` / **${dirKey.toUpperCase()}**` : ''} сохранены:\n${describeReviewers(cur)}`,
+      components: []
+    });
   }
 
   // ================= 5. КУРАТОРЫ, НОРМЫ И КАНАЛЫ ОТДЕЛОВ =================
   if (interaction.isButton() && customId === 'adm_curator_cfg') {
     const row = new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId('adm_cur_ch').setLabel('Каналы отчётов отделов').setEmoji('📌').setStyle(ButtonStyle.Primary),
-      new ButtonBuilder().setCustomId('adm_cur_norm').setLabel('Нормы отделов').setEmoji('📊').setStyle(ButtonStyle.Primary),
-      new ButtonBuilder().setCustomId('adm_cur_rev').setLabel('Проверяющие по отделам').setEmoji('👮').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId('adm_cur_norm').setLabel('Добавить норму').setEmoji('➕').setStyle(ButtonStyle.Primary),
+      new ButtonBuilder().setCustomId('adm_cur_norm_list').setLabel('Список норм').setEmoji('📋').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId('adm_cur_form').setLabel('Поля отчёта отдела').setEmoji('📝').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId('adm_cur_rev').setLabel('Проверяющие по отделам').setEmoji('👮').setStyle(ButtonStyle.Secondary)
+    );
+    const row2 = new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId('adm_cur_period').setLabel('Период сдачи (дней)').setEmoji('⏰').setStyle(ButtonStyle.Secondary)
     );
-    return interaction.reply({ content: '📑 **Настройка отчётов кураторов отделов:**', components: [row], flags: MessageFlags.Ephemeral });
+    return interaction.reply({ content: '📑 **Настройка отчётов кураторов отделов:**', components: [row, row2], flags: MessageFlags.Ephemeral });
+  }
+
+  if (interaction.isButton() && customId === 'adm_cur_norm_list') {
+    const menu = new StringSelectMenuBuilder()
+      .setCustomId('adm_cur_norm_list_dept')
+      .setPlaceholder('Выбери отдел...')
+      .addOptions(CURATOR_DEPARTMENTS.map((d) => ({ label: d.label, value: d.key })));
+    return interaction.update({ content: '📊 Выбери отдел для просмотра норм:', components: [new ActionRowBuilder().addComponents(menu)] });
+  }
+
+  if (interaction.isStringSelectMenu() && customId === 'adm_cur_norm_list_dept') {
+    const dept = interaction.values[0];
+    const config = await getGuildConfig(guild.id);
+    const norms = Array.isArray(config?.curator_norms?.[dept]) ? config.curator_norms[dept] : [];
+    const embed = new EmbedBuilder()
+      .setTitle(`📊 Нормы отдела ${dept.toUpperCase()}`)
+      .setDescription(norms.length ? norms.map((n, i) => `**${i + 1}.** ${n.name} — цель: **${n.target}**`).join('\n').slice(0, 4000) : 'Нормы не заданы.')
+      .setColor('#5865F2');
+    applyBotFooter(embed, guild.client);
+
+    const components = [];
+    if (norms.length) {
+      const menu = new StringSelectMenuBuilder()
+        .setCustomId(`adm_cur_norm_del:${dept}`)
+        .setPlaceholder('Выбери норму для удаления...')
+        .addOptions(norms.slice(0, 25).map((n, i) => ({ label: `${i + 1}. ${n.name}`.slice(0, 100), value: String(i) })));
+      components.push(new ActionRowBuilder().addComponents(menu));
+    }
+    return interaction.update({ content: null, embeds: [embed], components });
+  }
+
+  if (interaction.isStringSelectMenu() && customId.startsWith('adm_cur_norm_del:')) {
+    const dept = customId.split(':')[1];
+    const idx = parseInt(interaction.values[0], 10);
+    const config = await getGuildConfig(guild.id);
+    const list = Array.isArray(config?.curator_norms?.[dept]) ? [...config.curator_norms[dept]] : [];
+    const removed = list.splice(idx, 1)[0];
+    await updateGuildConfig(guild.id, 'curator_norms', dept, list);
+    return interaction.update({ content: `✅ Норма «${removed?.name || idx}» удалена из отдела **${dept.toUpperCase()}**.`, components: [] });
+  }
+
+  if (interaction.isButton() && customId === 'adm_cur_form') {
+    const menu = new StringSelectMenuBuilder()
+      .setCustomId('adm_cur_form_dept')
+      .setPlaceholder('Выбери отдел...')
+      .addOptions(CURATOR_DEPARTMENTS.map((d) => ({ label: d.label, value: d.key })));
+    return interaction.update({ content: '📝 Выбери отдел для редактирования полей отчёта:', components: [new ActionRowBuilder().addComponents(menu)] });
   }
 
   if (interaction.isButton() && customId === 'adm_cur_ch') {
@@ -718,6 +1009,54 @@ export async function handleAdminInteraction(interaction) {
     return interaction.update({ content: `✅ Категория тикетов привязана к <#${interaction.values[0]}>!`, components: [] });
   }
 
+  // ================= 6.5 ПРОВЕРКА НАСТРОЕК =================
+  if (interaction.isButton() && customId === 'adm_check') {
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const config = await getGuildConfig(guild.id);
+    const problems = [];
+
+    const requiredChannels = [
+      ['welcome', 'канал Welcome'], ['family_apply', 'канал заявок в семью'], ['recruit_apps', 'канал проверки заявок'],
+      ['rank_review', 'канал проверки заявок на ранг'], ['rank_reports', 'канал отчётов на повышение'], ['points', 'канал отчётов на баллы'],
+      ['apply_results', 'канал итогов заявок'], ['family_accept', 'лог принятия в семью'], ['join_leave', 'лог входов/выходов'],
+      ['rank_changes', 'лог повышений'], ['admin_panel', 'лог админ-панели'], ['bot_errors', 'лог ошибок бота']
+    ];
+    for (const [key, label] of requiredChannels) {
+      if (!config?.channels?.[key]) problems.push(`⚪ Канал **${label}** (\`${key}\`) не привязан — раздел «Служебные каналы»`);
+    }
+
+    const r = config?.roles || {};
+    for (const rankKey of ['rank_1', 'rank_2', 'rank_3']) {
+      if (!r[rankKey]) problems.push(`⚪ Роль \`${rankKey}\` не привязана — раздел «Ранги (1–13)»`);
+    }
+    if (!r.guest_role) problems.push('⚪ Роль «Гость» не привязана — новички не будут получать её автоматически');
+    if (!r.cheat_hunter) problems.push('⚪ Роль Cheat Hunter не привязана — проверки на читы не будут пинговать');
+    if (!Object.keys(config?.promotions || {}).length) problems.push('⚪ **Матрица повышений пуста** — при одобрении отчёта роли выдаваться не будут!');
+    if (!Object.keys(config?.reviewers || {}).length) problems.push('⚪ Проверяющие не назначены — проверять смогут только администраторы');
+
+    const jr = config?.join_roles || {};
+    if (!jr.capt?.length && !r.dir_capt) problems.push('⚪ Роли при принятии Capt не заданы (и роль направления Capt не привязана)');
+    if (!jr.rp?.length && !r.dir_rp) problems.push('⚪ Роли при принятии RP не заданы (и роль направления RP не привязана)');
+
+    let unbound = 0;
+    for (const p of PANELS_LIST) {
+      const pd = await getPanelConfig(guild.id, p.value);
+      if (!pd?.channel_id) unbound++;
+    }
+    if (unbound) problems.push(`⚪ Панелей не привязано к каналам: **${unbound}** — раздел «Мастер панелей»`);
+
+    const embed = new EmbedBuilder()
+      .setTitle(problems.length ? '🔍 Проверка настроек: есть что доработать' : '🔍 Проверка настроек: всё готово!')
+      .setDescription(
+        problems.length
+          ? problems.join('\n').slice(0, 4000)
+          : '✅ Все ключевые каналы, роли и матрица повышений настроены. Бот готов работать в автоматическом режиме!'
+      )
+      .setColor(problems.length ? '#FEE75C' : '#57F287');
+    applyBotFooter(embed, guild.client);
+    return interaction.editReply({ embeds: [embed] });
+  }
+
   // ================= 7. БЭКАП И БАЛЛЫ =================
   if (interaction.isButton() && customId === 'adm_backup') {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -769,7 +1108,7 @@ export async function handleAdminInteraction(interaction) {
       return interaction.reply({ content: '❌ Введи число > 0.', flags: MessageFlags.Ephemeral });
     }
 
-        let { data: uRow } = await supabase.from('users').select('*').eq('discord_id', targetId).single();
+        let { data: uRow } = await supabase.from('users').select('*').eq('guild_id', guild.id).eq('discord_id', targetId).maybeSingle();
     if (!uRow) {
       const { data: created } = await supabase
         .from('users')
@@ -779,7 +1118,7 @@ export async function handleAdminInteraction(interaction) {
       uRow = created;
     }
     const newPoints = mode === 'add' ? (uRow.points || 0) + amount : Math.max(0, (uRow.points || 0) - amount);
-    await supabase.from('users').update({ points: newPoints }).eq('discord_id', targetId);
+    await supabase.from('users').update({ points: newPoints }).eq('guild_id', guild.id).eq('discord_id', targetId);
     await sendLog(guild, 'points', {
       title: mode === 'add' ? '➕ Начислены баллы' : '➖ Сняты баллы',
       color: mode === 'add' ? '#57F287' : '#ED4245',
@@ -792,6 +1131,62 @@ export async function handleAdminInteraction(interaction) {
     });
     return interaction.reply({ content: `✅ Баланс <@${targetId}>: **${newPoints} баллов**.`, flags: MessageFlags.Ephemeral });
   }
+}
+
+const FIELD_EDITOR_SECTIONS = { rank: 'rank_forms', rankup: 'rankup_forms', cur: 'curator_forms' };
+const FIELD_EDITOR_TITLES = { rank: 'анкеты заявки на ранг', rankup: 'отчёта на повышение', cur: 'отчёта куратора отдела' };
+
+async function showFieldEditor(interaction, kind, key) {
+  const section = FIELD_EDITOR_SECTIONS[kind];
+  const config = await getGuildConfig(interaction.guild.id);
+  const list = Array.isArray(config?.[section]?.[key]) ? config[section][key] : [];
+  const title = FIELD_EDITOR_TITLES[kind] || key;
+
+  const desc = list.length
+    ? list.map((f, i) =>
+        `**${i + 1}.** ${f.label} — ${f.style === 'short' ? 'короткое' : 'развёрнутое'}` +
+        `${f.required ? ', обязательное' : ', необязательное'}` +
+        `${f.placeholder ? ` · подсказка: «${f.placeholder}»` : ''}` +
+        ` · куда: ${f.target || 'embed'}`
+      ).join('\n')
+    : '*Пока используются стандартные поля. Добавьте свои — они будут идти после базовых.*';
+
+  const embed = new EmbedBuilder()
+    .setTitle(`📝 Редактор полей: ${title}`)
+    .setDescription(desc.slice(0, 4000))
+    .setColor('#5865F2');
+  applyBotFooter(embed, interaction.guild.client);
+
+  const rows = [new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`adm_fe_add:${kind}:${key}`).setLabel('Добавить поле').setEmoji('➕').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId(`adm_fe_reset:${kind}:${key}`).setLabel('Сбросить').setEmoji('🔄').setStyle(ButtonStyle.Secondary)
+  )];
+  if (list.length) {
+    const menu = new StringSelectMenuBuilder()
+      .setCustomId(`adm_fe_sel:${kind}:${key}`)
+      .setPlaceholder('Выбери поле для изменения...')
+      .addOptions(list.slice(0, 25).map((f, i) => ({ label: `${i + 1}. ${f.label}`.slice(0, 100), value: String(i) })));
+    rows.push(new ActionRowBuilder().addComponents(menu));
+  }
+
+  const payload = { content: null, embeds: [embed], components: rows };
+  if (interaction.deferred && !interaction.replied) {
+    return interaction.followUp({ ...payload, flags: MessageFlags.Ephemeral });
+  }
+  return interaction.update(payload);
+}
+
+function describeReviewers(cur) {
+  if (Array.isArray(cur)) {
+    return cur.length ? cur.map((id) => `<@&${id}>`).join(', ') : '*не заданы*';
+  }
+  if (cur && typeof cur === 'object') {
+    const parts = Object.entries(cur).map(([dir, ids]) =>
+      `${dir.toUpperCase()}: ${Array.isArray(ids) && ids.length ? ids.map((id) => `<@&${id}>`).join(', ') : '—'}`
+    );
+    return parts.length ? parts.join(' • ') : '*не заданы*';
+  }
+  return '*не заданы*';
 }
 
 async function refreshSinglePanel(guild, panelKey) {
@@ -819,7 +1214,7 @@ async function refreshSinglePanel(guild, panelKey) {
 }
 
 async function buildPanelEmbed(guild, panelKey) {
-  const panel = await getPanelConfig(guild.id, panelKey);
+  const panel = await getPanelConfig(guild.id, panelKey, PANEL_DEFAULTS[panelKey] || {});
   const config = await getGuildConfig(guild.id);
   let desc = panel.description || '';
 

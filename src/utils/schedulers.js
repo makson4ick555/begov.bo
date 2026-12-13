@@ -3,6 +3,8 @@ import { supabase } from '../config/supabase.js';
 import { getGuildConfig, applyBotFooter } from './configManager.js';
 import { sendLog } from './logger.js';
 
+const reminderGuard = new Map();
+
 export function startSchedulers(client) {
   // 1. Проверка истёкших отпусков и АФК каждый час
   setInterval(async () => {
@@ -30,8 +32,8 @@ export function startSchedulers(client) {
         await supabase
           .from('users')
           .update({ vacation_until: null, is_afk: false })
-          .eq('discord_id', u.discord_id)
-          .eq('guild_id', guild.id);
+          .eq('guild_id', guild.id)
+          .eq('discord_id', u.discord_id);
 
         if (member) {
           await member
@@ -80,6 +82,11 @@ export function startSchedulers(client) {
             .gte('created_at', cutoffIso);
 
           if (!recentReports || recentReports.length === 0) {
+            const remindKey = `${guild.id}:${curMember.id}`;
+            const lastReminded = reminderGuard.get(remindKey) || 0;
+            if (Date.now() - lastReminded < 20 * 60 * 60 * 1000) continue;
+            reminderGuard.set(remindKey, Date.now());
+
             await curMember
               .send(
                 `⏰ **Напоминание о дедлайне отчёта куратора (${guild.name})!**\n` +

@@ -99,6 +99,14 @@ export async function handleRankUpInteraction(interaction) {
     let workDone = 'По одобренной заявке на ранг';
     let proofLink = '';
 
+    const configPre = await getGuildConfig(guild.id);
+    const customFields = Array.isArray(configPre?.rankup_forms?.rankup) ? configPre.rankup_forms.rankup : [];
+    const customAnswers = [];
+    for (const f of customFields.slice(0, (rObj?.num || 2) <= 3 ? 3 : 2)) {
+      const val = interaction.fields.getTextInputValue(f.id);
+      if (val && val.trim()) customAnswers.push({ label: f.label, value: val.trim().slice(0, 1024) });
+    }
+
     // Для Main (3) и ниже — проверка ссылки на одобренную заявку этого пользователя в БД
     if ((rObj?.num || 2) <= 3) {
       proofLink = interaction.fields.getTextInputValue('ru_app_link').trim();
@@ -154,7 +162,8 @@ export async function handleRankUpInteraction(interaction) {
           targetRankName,
           nickStatic,
           workDone,
-          proofLink
+          proofLink,
+          customAnswers
         }
       }])
       .select()
@@ -175,7 +184,10 @@ export async function handleRankUpInteraction(interaction) {
           { name: '🪪 Ник и Статик', value: `\`${nickStatic}\``, inline: true },
           { name: '🎖 Целевой ранг', value: `**${targetRankName}**`, inline: true },
           { name: '📋 Проделанная работа', value: workDone.slice(0, 1024), inline: false },
-          { name: '🔗 Доказательства / Ссылка', value: proofLink.slice(0, 1024), inline: false }
+          { name: '🔗 Доказательства / Ссылка', value: proofLink.slice(0, 1024), inline: false },
+          ...(Array.isArray(ticket.payload?.customAnswers) && ticket.payload.customAnswers.length
+            ? ticket.payload.customAnswers.slice(0, 5).map((a) => ({ name: `📝 ${String(a.label).slice(0, 250)}`, value: String(a.value).slice(0, 1024) || '—', inline: false }))
+            : [])
         )
         .setTimestamp();
 
@@ -290,6 +302,7 @@ export async function handleRankUpInteraction(interaction) {
       await supabase
         .from('users')
         .update({ rank_name: ticket.payload?.targetRankName, nickname: ticket.payload?.nickStatic })
+        .eq('guild_id', guild.id)
         .eq('discord_id', ticket.user_id);
 
       await targetMember
@@ -345,9 +358,11 @@ export async function handleRankUpInteraction(interaction) {
   }
 }
 
-function openRankUpModal(interaction, rankKey, dirKey) {
+async function openRankUpModal(interaction, rankKey, dirKey) {
   const rObj = PROMO_RANKS.find((r) => r.key === rankKey);
   const isSimple = (rObj?.num || 2) <= 3;
+  const config = await getGuildConfig(interaction.guild.id);
+  const customFields = Array.isArray(config?.rankup_forms?.rankup) ? config.rankup_forms.rankup : [];
 
   const modal = new ModalBuilder()
     .setCustomId(`ru_submit:${rankKey}:${dirKey}`)
@@ -394,6 +409,19 @@ function openRankUpModal(interaction, rankKey, dirKey) {
           .setLabel('Ссылки на доказательства / одобренную заявку')
           .setStyle(TextInputStyle.Paragraph)
           .setRequired(true)
+      )
+    );
+  }
+
+  for (const f of customFields.slice(0, isSimple ? 3 : 2)) {
+    modal.addComponents(
+      new ActionRowBuilder().addComponents(
+        new TextInputBuilder()
+          .setCustomId(f.id)
+          .setLabel((f.label || 'Доп. поле').slice(0, 45))
+          .setPlaceholder((f.placeholder || '').slice(0, 100))
+          .setStyle(f.style === 'short' ? TextInputStyle.Short : TextInputStyle.Paragraph)
+          .setRequired(false)
       )
     );
   }

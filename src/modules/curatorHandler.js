@@ -117,6 +117,20 @@ export async function handleCuratorInteraction(interaction) {
       )
     );
 
+    const customFields = Array.isArray(config?.curator_forms?.[deptKey]) ? config.curator_forms[deptKey] : [];
+    for (const f of customFields.slice(0, 1)) {
+      modal.addComponents(
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder()
+            .setCustomId(f.id)
+            .setLabel((f.label || 'Доп. поле').slice(0, 45))
+            .setPlaceholder((f.placeholder || '').slice(0, 100))
+            .setStyle(f.style === 'short' ? TextInputStyle.Short : TextInputStyle.Paragraph)
+            .setRequired(false)
+        )
+      );
+    }
+
     return interaction.showModal(modal);
   }
 
@@ -129,6 +143,14 @@ export async function handleCuratorInteraction(interaction) {
     const normsInput = interaction.fields.getTextInputValue('c_norms').trim();
     const reportText = interaction.fields.getTextInputValue('c_text').trim();
     const diskUrl = interaction.fields.getTextInputValue('c_disk').trim();
+
+    const config0 = await getGuildConfig(guild.id);
+    const customFields = Array.isArray(config0?.curator_forms?.[deptKey]) ? config0.curator_forms[deptKey] : [];
+    const customAnswers = [];
+    for (const f of customFields.slice(0, 1)) {
+      const val = interaction.fields.getTextInputValue(f.id);
+      if (val && val.trim()) customAnswers.push({ label: f.label, value: val.trim().slice(0, 1024) });
+    }
 
     if (!diskUrl.startsWith('https://yandex.ru') && !diskUrl.startsWith('https://google.com')) {
       return interaction.reply({
@@ -182,6 +204,7 @@ export async function handleCuratorInteraction(interaction) {
         disk_url: diskUrl,
         norms_met: normsMet,
         norms_details: normsDetails,
+        custom_answers: customAnswers,
         status: 'pending'
       }])
       .select()
@@ -206,7 +229,10 @@ export async function handleCuratorInteraction(interaction) {
           { name: '📊 Статус норм', value: normsSummaryText, inline: false },
           { name: '📝 Показатели по нормам', value: normsInput.slice(0, 1024), inline: false },
           { name: '📋 Подробный отчёт', value: reportText.slice(0, 1024), inline: false },
-          { name: '🔗 Ссылка на Диск', value: diskUrl, inline: false }
+          { name: '🔗 Ссылка на Диск', value: diskUrl, inline: false },
+          ...(Array.isArray(customAnswers) && customAnswers.length
+            ? customAnswers.map((a) => ({ name: `📝 ${String(a.label).slice(0, 250)}`, value: String(a.value).slice(0, 1024) || '—', inline: false }))
+            : [])
         )
         .setTimestamp();
 

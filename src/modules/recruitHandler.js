@@ -281,7 +281,7 @@ export async function handleRecruitInteraction(interaction) {
         rank_name: '1 | Test',
         joined_family_at: new Date().toISOString(),
         accepted_by: user.id
-      }]);
+      }], { onConflict: 'guild_id,discord_id' });
 
       await supabase
         .from('tickets_and_reports')

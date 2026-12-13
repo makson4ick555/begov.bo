@@ -3,11 +3,13 @@ import {
   ActionRowBuilder,
   StringSelectMenuBuilder,
   RoleSelectMenuBuilder,
+  ChannelSelectMenuBuilder,
   ButtonBuilder,
   ButtonStyle,
   ModalBuilder,
   TextInputBuilder,
   TextInputStyle,
+  ChannelType,
   MessageFlags
 } from 'discord.js';
 import { getGuildConfig, updateGuildConfig, applyBotFooter } from '../utils/configManager.js';
@@ -246,7 +248,8 @@ export async function handleRolesManager(interaction) {
     const row2 = new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId('rm_event_roles').setLabel('Роли на сборы (Capt/RP)').setEmoji('📣').setStyle(ButtonStyle.Success),
       new ButtonBuilder().setCustomId('rm_join_roles').setLabel('Роли при принятии').setEmoji('✅').setStyle(ButtonStyle.Success),
-      new ButtonBuilder().setCustomId('rm_permissions').setLabel('Настроить права').setEmoji('🛡️').setStyle(ButtonStyle.Danger)
+      new ButtonBuilder().setCustomId('rm_permissions').setLabel('Настроить права').setEmoji('🛡️').setStyle(ButtonStyle.Danger),
+      new ButtonBuilder().setCustomId('rm_nav').setLabel('Навигация по ролям').setEmoji('🧭').setStyle(ButtonStyle.Primary)
     );
 
        return interaction.reply({ embeds: [embed], components: [row1, row2], flags: MessageFlags.Ephemeral });
@@ -460,6 +463,111 @@ export async function handleRolesManager(interaction) {
 
     applyBotFooter(embed, guild.client);
     return interaction.update({ content: null, embeds: [embed], components: [] });
+  }
+
+  // ================= НАВИГАЦИЯ: ЧТО КАКАЯ РОЛЬ ДЕЛАЕТ =================
+  if (interaction.isButton() && customId === 'rm_nav') {
+    const picker = new ChannelSelectMenuBuilder()
+      .setCustomId('rm_nav_send')
+      .setPlaceholder('Выбери канал для панели навигации по ролям...')
+      .setChannelTypes([ChannelType.GuildText]);
+    return interaction.update({
+      content: '🧭 **Навигация по ролям:** бот соберёт панель, где написано, что делает каждая роль (ранги, направления, служебные роли и права). Выбери канал публикации:',
+      components: [new ActionRowBuilder().addComponents(picker)]
+    });
+  }
+
+  if (interaction.isChannelSelectMenu() && customId === 'rm_nav_send') {
+    const chId = interaction.values[0];
+    const targetCh = await guild.channels.fetch(chId).catch(() => null);
+    if (!targetCh || !targetCh.isTextBased()) {
+      return interaction.update({ content: '❌ Канал не найден.', components: [] });
+    }
+
+    const config = await getGuildConfig(guild.id);
+    const r = config?.roles || {};
+    const navTexts = config?.role_nav || {};
+
+    const ranksLines = FAMILY_RANKS.map((item) => {
+      const roleId = r[item.key];
+      if (!roleId) return null;
+      const custom = navTexts[item.key];
+      return `> ${`<@&${roleId}>`} — **${item.label}**${custom ? `\n> *${String(custom).slice(0, 300)}*` : ''}`;
+    }).filter(Boolean);
+
+    const branchLines = Object.entries(r)
+      .filter(([k, v]) => k.startsWith('branch_') && typeof v === 'string')
+      .map(([k, v]) => `> ${`<@&${v}>`} — ветка \`${k.replace('branch_', '').replace('_', ' ')}\``);
+
+    const serviceLines = SERVICE_ROLES_LIST
+      .filter((sr) => r[sr.key])
+      .map((sr) => `> ${`<@&${r[sr.key]}>`} — ${sr.label.split(' ').slice(1).join(' ')}\n> *${sr.when}*`);
+
+    const permLines = PERMISSION_ACTIONS
+      .map((pa) => {
+        const ids = Array.isArray(r[pa.key]) ? r[pa.key] : [];
+        if (!ids.length) return null;
+        return `> **${pa.label}**:\n> ${ids.map((id) => `<@&${id}>`).join(', ')}`;
+      })
+      .filter(Boolean);
+
+    const embed = new EmbedBuilder()
+      .setTitle('🧭 Навигация по ролям семьи')
+      .setDescription(
+        'Здесь написано, **что делает каждая роль** и какие у неё возможности.\n\n' +
+        (ranksLines.length ? `**🎖 Ранги (иерархия семьи):**\n${ranksLines.join('\n')}\n\n` : '') +
+        (branchLines.length ? `🌿 **Ветки отделов (6–9 ранги):**\n${branchLines.join('\n')}\n\n` : '') +
+        (serviceLines.length ? `🏷 **Служебные роли (выдаёт бот):**\n${serviceLines.join('\n')}\n\n` : '') +
+        (permLines.length ? `🛡 **Права и возможности:**\n${permLines.join('\n')}` : 'Права ещё не настроены.')
+      )
+      .setColor('#5865F2')
+      .setThumbnail(guild.iconURL({ size: 256 }));
+    applyBotFooter(embed, guild.client);
+
+    const sent = await targetCh.send({ embeds: [embed] }).catch(() => null);
+    if (!sent) return interaction.update({ content: '❌ Не удалось отправить панель — проверь права бота в этом канале.', components: [] });
+
+    const editMenu = new StringSelectMenuBuilder()
+      .setCustomId('rm_nav_edit_pick')
+      .setPlaceholder('Добавить своё описание к рангу (необязательно)...')
+      .addOptions(FAMILY_RANKS.map((f) => ({ label: f.label, value: f.key, emoji: '🎖' })));
+
+    return interaction.update({
+      content: `✅ Панель навигации опубликована в <#${chId}>!\n💡 Хочешь добавить своё описание к какому-то рангу? Выбери его ниже:`,
+      components: [new ActionRowBuilder().addComponents(editMenu)]
+    });
+  }
+
+  if (interaction.isStringSelectMenu() && customId === 'rm_nav_edit_pick') {
+    const slotKey = interaction.values[0];
+    const roleObj = FAMILY_RANKS.find((f) => f.key === slotKey);
+    const config = await getGuildConfig(guild.id);
+    const cur = config?.role_nav?.[slotKey] || '';
+
+    const modal = new ModalBuilder().setCustomId(`rm_nav_edit_save:${slotKey}`).setTitle('Описание роли');
+    modal.addComponents(
+      new ActionRowBuilder().addComponents(
+        new TextInputBuilder()
+          .setCustomId('nav_text')
+          .setLabel(`Что делает ${roleObj?.label || slotKey}?`)
+          .setStyle(TextInputStyle.Paragraph)
+          .setValue(String(cur).slice(0, 300))
+          .setPlaceholder('Например: управляет составом Capt, проводит сборы')
+          .setRequired(false)
+      )
+    );
+    return interaction.showModal(modal);
+  }
+
+  if (interaction.isModalSubmit() && customId.startsWith('rm_nav_edit_save:')) {
+    const slotKey = customId.split(':')[1];
+    const config = await getGuildConfig(guild.id);
+    const navTexts = { ...(config?.role_nav || {}) };
+    const text = interaction.fields.getTextInputValue('nav_text').trim();
+    if (text) navTexts[slotKey] = text.slice(0, 300);
+    else delete navTexts[slotKey];
+    await updateGuildConfig(guild.id, 'role_nav', null, navTexts);
+    return interaction.reply({ content: text ? '✅ Описание сохранено — обнови панель навигации, чтобы увидеть его.' : '✅ Описание удалено.', flags: MessageFlags.Ephemeral });
   }
 }
 
