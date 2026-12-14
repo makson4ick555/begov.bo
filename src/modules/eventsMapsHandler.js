@@ -33,13 +33,12 @@ export async function handleEventsMapsInteraction(interaction) {
       .setCustomId('ev_pick_type')
       .setPlaceholder('Выбери направление и тип мероприятия...')
       .addOptions(
-        { label: '⚔️ Капт / Бизвар (Канал сборов Capt)', value: 'capt:Капт / Бизвар', emoji: '⚔️' },
-        { label: '📦 ВЗХ (Канал сборов Capt)', value: 'capt:ВЗХ', emoji: '📦' },
-        { label: '🎯 Семейное МП (Канал сборов RP / МП)', value: 'rp:Семейное МП', emoji: '🎯' },
-        { label: '🪖 ФЗ (Канал сборов RP / МП)', value: 'rp:ФЗ', emoji: '🪖' },
-        { label: '📢 Общий регрупп (Канал сборов RP / МП)', value: 'common:Общий регрупп', emoji: '📢' },
-        { label: '🪖 MCL-сбор с лимитом мест (25 + резерв)', value: 'adv:MCL-сбор', emoji: '🪖' },
-        { label: '🎯 CAPT-сбор с лимитом мест (25 + резерв)', value: 'adv:CAPT-сбор', emoji: '🎯' }
+        { label: '⚔️ CAPT-сбор: Капт / Бизвар (лимит мест + резерв)', value: 'adv:capt:Капт / Бизвар', emoji: '⚔️' },
+        { label: '📦 CAPT-сбор: ВЗХ (лимит мест + резерв)', value: 'adv:capt:ВЗХ', emoji: '📦' },
+        { label: '🎯 RP-сбор: Семейное МП (лимит мест + резерв)', value: 'adv:rp:Семейное МП', emoji: '🎯' },
+        { label: '🪖 RP-сбор: ФЗ (лимит мест + резерв)', value: 'adv:rp:ФЗ', emoji: '🪖' },
+        { label: '🪖 MCL-сбор (лимит мест + резерв)', value: 'adv:mcl:MCL-сбор', emoji: '🪖' },
+        { label: '📢 Общий регрупп (без лимита мест)', value: 'common:Общий регрупп', emoji: '📢' }
       );
 
     return interaction.reply({
@@ -53,9 +52,12 @@ export async function handleEventsMapsInteraction(interaction) {
     const [categoryKey, eventType] = interaction.values[0].split(':');
 
     if (categoryKey === 'adv') {
+      const [typeKey, evName] = eventType.split(':').length > 1
+        ? [eventType.split(':')[0], eventType.split(':').slice(1).join(':')]
+        : ['capt', eventType];
       const advModal = new ModalBuilder()
-        .setCustomId(`ev2_modal:${eventType}`)
-        .setTitle(`${eventType.slice(0, 20)} — лимит мест`);
+        .setCustomId(`ev2_modal:${typeKey}:${evName}`)
+        .setTitle(`${evName.slice(0, 20)} — лимит мест`);
       advModal.addComponents(
         new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('ev_time').setLabel('Время сбора (например: 20:00 МСК)').setStyle(TextInputStyle.Short).setRequired(true)),
         new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('ev_place').setLabel('Место сбора и голосовой канал').setStyle(TextInputStyle.Short).setRequired(true)),
@@ -269,7 +271,7 @@ export async function handleEventsMapsInteraction(interaction) {
 
   // ================= 1.5 ПРОДВИНУТЫЕ СБОРЫ MCL/CAPT (ЛИМИТ МЕСТ, РЕЗЕРВ) =================
   if (interaction.isModalSubmit() && customId.startsWith('ev2_modal:')) {
-    const eventType = customId.split(':')[1];
+    const [, typeKey, eventType] = customId.split(':');
     const time = interaction.fields.getTextInputValue('ev_time').trim().slice(0, 60);
     const place = interaction.fields.getTextInputValue('ev_place').trim().slice(0, 100);
     const info = (interaction.fields.getTextInputValue('ev_info') || 'Быть в строю вовремя с полным закупом.').trim().slice(0, 1024);
@@ -277,9 +279,11 @@ export async function handleEventsMapsInteraction(interaction) {
     const reserveSlots = Math.min(25, Math.max(0, parseInt(interaction.fields.getTextInputValue('ev_reserve') || '1', 10) || 1));
 
     const config = await getGuildConfig(guild.id);
-    const pubChId = config?.channels?.events_capt || config?.channels?.events_pub;
+    const pubChId = typeKey === 'rp'
+      ? (config?.channels?.events_rp || config?.channels?.events_pub)
+      : (config?.channels?.events_capt || config?.channels?.events_pub);
     if (!pubChId) {
-      return interaction.reply({ content: '❌ Канал сборов Capt не привязан в админ-панели.', flags: MessageFlags.Ephemeral });
+      return interaction.reply({ content: `❌ Канал сборов ${typeKey === 'rp' ? 'RP / МП' : 'Capt'} не привязан в админ-панели.`, flags: MessageFlags.Ephemeral });
     }
     const pubCh = await guild.channels.fetch(pubChId).catch(() => null);
     if (!pubCh || !pubCh.isTextBased()) {
@@ -295,7 +299,7 @@ export async function handleEventsMapsInteraction(interaction) {
       .from('events')
       .insert([{
         guild_id: guild.id,
-        type: eventType.toLowerCase().includes('capt') ? 'capt' : 'mcl',
+        type: typeKey,
         title: eventType,
         time_text: time,
         place,
@@ -316,7 +320,9 @@ export async function handleEventsMapsInteraction(interaction) {
       return interaction.reply({ content: '❌ Ошибка создания сбора (проверьте, что таблица events создана — см. sql/migrations.sql).', flags: MessageFlags.Ephemeral });
     }
 
-    const allowedRoles = Array.isArray(config?.event_roles?.capt) ? config.event_roles.capt : [];
+    const allowedRoles = Array.isArray(typeKey === 'rp' ? (config?.event_roles?.rp || config?.event_roles?.capt) : config?.event_roles?.capt)
+      ? (typeKey === 'rp' ? (config?.event_roles?.rp || config?.event_roles?.capt) : config?.event_roles?.capt)
+      : [];
     const rolePingText = allowedRoles.length ? allowedRoles.map((rId) => `<@&${rId}>`).join(' ') : '';
 
     const embed = buildAdvancedEventEmbed(guild, evRow);
@@ -336,7 +342,7 @@ export async function handleEventsMapsInteraction(interaction) {
       ]
     });
 
-    return interaction.reply({ content: `✅ Сбор No${evRow.number} опубликован в ${pubCh} (лимит ${slots} + ${reserveSlots} резерв).`, flags: MessageFlags.Ephemeral });
+    return interaction.reply({ content: `✅ Сбор No${evRow.number} «${eventType}» опубликован в ${pubCh} (лимит ${slots} + ${reserveSlots} резерв).`, flags: MessageFlags.Ephemeral });
   }
 
   async function loadEv2(interaction) {

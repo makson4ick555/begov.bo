@@ -19,6 +19,7 @@ import { handleScladNewsInteraction } from '../modules/scladNewsHandler.js';
 import { handleEmbedBuilderInteraction } from '../modules/embedBuilderHandler.js';
 import { handleMessageEditorInteraction } from '../modules/messageEditorHandler.js';
 import { handleCuratorToolsInteraction } from '../modules/curatorToolsHandler.js';
+import { handleInteractionPanel } from '../modules/interactionPanelHandler.js';
 
 export default {
   name: 'interactionCreate',
@@ -60,6 +61,11 @@ export default {
       // 3.5 Инструменты кураторов (задачи, собрания, стажировки)
       if (id.startsWith('ct_')) {
         return await handleCuratorToolsInteraction(interaction);
+      }
+
+      // 3.6 Панель взаимодействия (топ, требования, инфо по варнам)
+      if (id.startsWith('int_')) {
+        return await handleInteractionPanel(interaction);
       }
 
       // 4. Спорные тикеты и Cheat Hunter (проверка на читы)

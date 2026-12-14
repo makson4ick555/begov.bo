@@ -96,11 +96,26 @@ const PANELS_LIST = [
   { label: '🏖 Оформление АФК и Отпуска', description: 'Ставить в канал #афк-отпуск', value: 'afk_panel' },
   { label: '💡 Предложения и Вопросы лидеру', description: 'Ставить в канал #предложения-и-вопросы', value: 'suggest_panel' },
   { label: '📣 Панель создания сборов (Стафф)', description: 'Ставить в канал для создания сборов', value: 'event_create_panel' },
+  { label: '🎛 Взаимодействие (всё в одном)', description: 'Магазин, скупка, АФК/отпуск, варны, топ, повышение, заявка на ранг', value: 'interaction_panel' },
   { label: '📑 Информация для кураторов', description: 'Обязанности, отчёты, нормы и дедлайны кураторов', value: 'curator_info_panel' },
   { label: '🏰 Информация о семье (Majestic)', description: 'Основная инфа семьи: сервер, состав, направления', value: 'majestic_info_panel' }
 ];
 
 const PANEL_DEFAULTS = {
+  interaction_panel: {
+    title: '🎛 Взаимодействие — Begov Famq',
+    description:
+      '**Всё для участников семьи в одной панели:**\n\n' +
+      '**🛒 Магазин** — трать баллы за активность.\n' +
+      '**📦 Скупка** — сдай отчёт на скупку и получи выплату.\n' +
+      '**💤 АФК / 🏖 Отпуск / ✅ Вернуться** — управление своим присутствием.\n' +
+      '**🛠 Отработать / ⚖️ Обжаловать / ⚠️ Инфо** — работа с выговорами.\n' +
+      '**📈 Отчёт на повышение** — подай отчёт, роли выдадутся автоматически после одобрения.\n' +
+      '**🎖 Заявка на ранг** — подай заявку на следующий ранг (с 5 ранга — с направлением отдела).\n' +
+      '**🏆 Топ** — топ-10 семьи по баллам.\n' +
+      '**📋 Требования** — что нужно для каждого ранга.',
+    color: '#5865F2'
+  },
   family_apply_panel: {
     title: '📩 Заявка в семью Begov Famq',
     description:
@@ -1381,6 +1396,27 @@ async function buildPanelComponents(guildId, panelKey) {
         )
       ];
     }
+    case 'interaction_panel':
+      return [
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder().setCustomId('shop_open_menu').setLabel('Магазин').setEmoji('🛒').setStyle(ButtonStyle.Success),
+          new ButtonBuilder().setCustomId('buyout_report_start').setLabel('Скупка').setEmoji('📦').setStyle(ButtonStyle.Primary),
+          new ButtonBuilder().setCustomId('afk_modal:afk').setLabel('АФК').setEmoji('💤').setStyle(ButtonStyle.Secondary),
+          new ButtonBuilder().setCustomId('afk_modal:vac').setLabel('Отпуск').setEmoji('🏖').setStyle(ButtonStyle.Secondary),
+          new ButtonBuilder().setCustomId('afk_return').setLabel('Вернуться').setEmoji('✅').setStyle(ButtonStyle.Success)
+        ),
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder().setCustomId('warn_action:work').setLabel('Отработать').setEmoji('🛠').setStyle(ButtonStyle.Primary),
+          new ButtonBuilder().setCustomId('tk_open:warn:0').setLabel('Обжаловать').setEmoji('⚖️').setStyle(ButtonStyle.Danger),
+          new ButtonBuilder().setCustomId('int_warn_info').setLabel('Инфо').setEmoji('⚠️').setStyle(ButtonStyle.Secondary),
+          new ButtonBuilder().setCustomId('rankup_report_start').setLabel('Отчёт на повышение').setEmoji('📈').setStyle(ButtonStyle.Primary),
+          new ButtonBuilder().setCustomId('roleapp_start').setLabel('Заявка на ранг').setEmoji('🎖').setStyle(ButtonStyle.Primary)
+        ),
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder().setCustomId('int_top').setLabel('Топ семьи').setEmoji('🏆').setStyle(ButtonStyle.Success),
+          new ButtonBuilder().setCustomId('int_req').setLabel('Требования').setEmoji('📋').setStyle(ButtonStyle.Secondary)
+        )
+      ];
     case 'roleapp_panel': {
       const closedRanks = Array.isArray(config?.roles?.closed_ranks) ? config.roles.closed_ranks : [];
       const anyOpen = closedRanks.length < RANK_APPS_CONFIG.length;
