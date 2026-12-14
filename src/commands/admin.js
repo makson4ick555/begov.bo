@@ -83,7 +83,8 @@ export default {
       new ButtonBuilder().setCustomId('adm_check').setLabel('Проверка настроек').setEmoji('🔍').setStyle(ButtonStyle.Success),
       new ButtonBuilder().setCustomId('med_open_link').setLabel('Редактор сообщения').setEmoji('✏️').setStyle(ButtonStyle.Secondary),
       new ButtonBuilder().setCustomId('med_open_recent').setLabel('Изменить в этом канале').setEmoji('📋').setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId('adm_publish_all').setLabel('Опубликовать все панели').setEmoji('📢').setStyle(ButtonStyle.Success)
+      new ButtonBuilder().setCustomId('adm_publish_all').setLabel('Опубликовать все панели').setEmoji('📢').setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId('ct_menu').setLabel('Инструменты куратора').setEmoji('🧭').setStyle(ButtonStyle.Primary)
     );
 
 

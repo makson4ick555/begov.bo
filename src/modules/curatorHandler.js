@@ -112,7 +112,7 @@ export async function handleCuratorInteraction(interaction) {
           .setCustomId('c_disk')
           .setLabel('Ссылка на отчёт (Яндекс.Диск или Google Диск)')
           .setStyle(TextInputStyle.Short)
-          .setPlaceholder('https://yandex.ru... или https://google.com...')
+          .setPlaceholder('https://disk.yandex.ru/... или https://drive.google.com/...')
           .setRequired(true)
       )
     );
@@ -152,9 +152,13 @@ export async function handleCuratorInteraction(interaction) {
       if (val && val.trim()) customAnswers.push({ label: f.label, value: val.trim().slice(0, 1024) });
     }
 
-    if (!diskUrl.startsWith('https://yandex.ru') && !diskUrl.startsWith('https://google.com')) {
+    const diskOk =
+      diskUrl.startsWith('https://disk.yandex.ru/') ||
+      diskUrl.startsWith('https://yadi.sk/') ||
+      diskUrl.startsWith('https://drive.google.com/');
+    if (!diskOk) {
       return interaction.reply({
-        content: '❌ Неверная ссылка! Ссылка на отчёт должна начинаться строго с `https://yandex.ru` или `https://google.com`.',
+        content: '❌ Неверная ссылка! Ссылка на отчёт должна вести на **Яндекс.Диск** (`https://disk.yandex.ru/...`) или **Google Диск** (`https://drive.google.com/...`).',
         flags: MessageFlags.Ephemeral
       });
     }

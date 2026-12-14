@@ -12,6 +12,16 @@ import { getGuildConfig, applyBotFooter } from '../utils/configManager.js';
 import { sendLog } from '../utils/logger.js';
 import { hasPermission } from './rolesManager.js';
 
+const TIER_EMOJI = {
+  'Test': '🔰',
+  'Begov': '📁',
+  'Main': '🏆',
+  'Tier 1': '🥉',
+  'Tier 2': '🥈',
+  'Tier 3': '🥇',
+  'Без тира': '📄'
+};
+
 const PORTFOLIO_LABELS = {
   port_test: 'Test',
   port_beg: 'Begov',
@@ -161,15 +171,17 @@ export async function handlePortfolioInteraction(interaction) {
     }
 
     const rawName = uRow?.nickname || member.displayName || user.username;
+    const staticId = uRow?.static || uRow?.static_id || '—';
     const cleanName = rawName.toLowerCase().replace(/[^a-z0-9а-яё_-]/gi, '-').replace(/-+/g, '-').slice(0, 20) || user.id;
+    const tierEmoji = TIER_EMOJI[labelName] || '📁';
 
     try {
       const portChannel = await guild.channels.create({
-        name: `портфель-${cleanName}`,
+        name: `${tierEmoji}портфель-${cleanName}`,
         type: ChannelType.GuildText,
         parent: parentCategoryId,
         permissionOverwrites: overwrites,
-        topic: `Личный портфель (${user.id}) | Текущий раздел: ${labelName}`
+        topic: `Личный портфель (${user.id}) | ${rawName} — ${staticId} — ${labelName} | Текущий раздел: ${labelName}`
       });
 
       await supabase.from('users').upsert([{

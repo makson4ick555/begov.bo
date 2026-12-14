@@ -18,6 +18,7 @@ import { handleTicketsCheatInteraction } from '../modules/ticketsCheatHandler.js
 import { handleScladNewsInteraction } from '../modules/scladNewsHandler.js';
 import { handleEmbedBuilderInteraction } from '../modules/embedBuilderHandler.js';
 import { handleMessageEditorInteraction } from '../modules/messageEditorHandler.js';
+import { handleCuratorToolsInteraction } from '../modules/curatorToolsHandler.js';
 
 export default {
   name: 'interactionCreate',
@@ -54,6 +55,11 @@ export default {
       // 3. Отчёты кураторов отделов
       if (id.startsWith('cur_')) {
         return await handleCuratorInteraction(interaction);
+      }
+
+      // 3.5 Инструменты кураторов (задачи, собрания, стажировки)
+      if (id.startsWith('ct_')) {
+        return await handleCuratorToolsInteraction(interaction);
       }
 
       // 4. Спорные тикеты и Cheat Hunter (проверка на читы)

@@ -2,6 +2,7 @@ import { EmbedBuilder, AttachmentBuilder } from 'discord.js';
 import { supabase } from '../config/supabase.js';
 import { getGuildConfig, applyBotFooter } from './configManager.js';
 import { sendLog } from './logger.js';
+import { publishDepartmentSummaries } from '../modules/curatorToolsHandler.js';
 
 const reminderGuard = new Map();
 
@@ -176,5 +177,52 @@ export function startSchedulers(client) {
       console.error('[Scheduler Weekly Digest Error]:', err);
     }
   }, 7 * 24 * 60 * 60 * 1000);
-}
 
+  // 4. Ежедневное напоминание об открытых задачах кураторов
+  setInterval(async () => {
+    try {
+      const { data: openTasks } = await supabase
+        .from('curator_tasks')
+        .select('*')
+        .eq('status', 'open');
+
+      if (!openTasks?.length) return;
+
+      const byAssignee = new Map();
+      for (const t of openTasks) {
+        if (!byAssignee.has(t.assignee_id)) byAssignee.set(t.assignee_id, []);
+        byAssignee.get(t.assignee_id).push(t);
+      }
+
+      for (const [assigneeId, tasks] of byAssignee) {
+        const guild = client.guilds.cache.get(tasks[0].guild_id);
+        if (!guild) continue;
+
+        const member = await guild.members.fetch(assigneeId).catch(() => null);
+        if (!member) continue;
+
+        const lines = tasks
+          .slice(0, 10)
+          .map((t) => `📌 **#${t.id}** — ${(t.task_text || '').slice(0, 150)}\n⏰ Дедлайн: ${t.deadline_text || '—'}${t.department ? ` • Отдел: ${t.department.toUpperCase()}` : ''}`)
+          .join('\n\n');
+
+        await member
+          .send(`📋 **Напоминание: у вас открытые задачи от кураторов (${tasks.length})**\n\n${lines}`)
+          .catch(() => null);
+      }
+    } catch (err) {
+      console.error('[Scheduler Open Tasks Error]:', err);
+    }
+  }, 24 * 60 * 60 * 1000);
+
+  // 5. Авто-сводки по отделам кураторов — раз в неделю
+  setInterval(async () => {
+    try {
+      for (const [, guild] of client.guilds.cache) {
+        await publishDepartmentSummaries(guild).catch(() => null);
+      }
+    } catch (err) {
+      console.error('[Scheduler Dept Summaries Error]:', err);
+    }
+  }, 7 * 24 * 60 * 60 * 1000);
+}
