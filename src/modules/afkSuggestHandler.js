@@ -52,7 +52,7 @@ export async function handleAfkSuggestInteraction(interaction) {
       discord_id: user.id,
       guild_id: guild.id,
       is_afk: mode === 'afk'
-    }]);
+    }], { onConflict: 'guild_id,discord_id' });
 
     if (mode === 'vac' && config?.roles?.vacation_role) {
       await member.roles.add(config.roles.vacation_role).catch(() => null);

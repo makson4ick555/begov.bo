@@ -45,7 +45,7 @@ async function checkRankRequirements(guildId, userId, rankKey) {
   const req = config?.requirements?.[rankKey];
   if (!req) return { ok: true };
 
-  const { data: uRow } = await supabase.from('users').select('*').eq('discord_id', userId).maybeSingle();
+  const { data: uRow } = await supabase.from('users').select('*').eq('guild_id', guildId).eq('discord_id', userId).maybeSingle();
   const missing = [];
 
   if (req.min_points && Number(uRow?.points || 0) < Number(req.min_points)) {

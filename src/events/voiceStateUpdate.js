@@ -36,6 +36,7 @@ export default {
       let { data: uRow } = await supabase
         .from('users')
         .select('voice_seconds, points')
+        .eq('guild_id', guildId)
         .eq('discord_id', userId)
         .maybeSingle();
 
@@ -62,6 +63,7 @@ export default {
             voice_seconds: newSeconds,
             points: Number(uRow.points || 0) + earnedPoints
           })
+          .eq('guild_id', guildId)
           .eq('discord_id', userId);
       }
     }

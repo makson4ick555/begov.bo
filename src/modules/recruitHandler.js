@@ -158,6 +158,22 @@ export async function handleRecruitInteraction(interaction) {
         .from('tickets_and_reports')
         .update({ message_id: sentMsg.id, channel_id: recruitChannel.id })
         .eq('id', ticket.id);
+
+      try {
+        const appThread = await sentMsg.startThread({
+          name: `📩 Заявка #${ticket.id} — ${nick}`.slice(0, 100),
+          autoArchiveDuration: 1440
+        });
+        if (appThread) {
+          await appThread
+            .send({ content: `🧵 **Обсуждение заявки #${ticket.id}.**\nКандидат: ${user} • Направление: **${dir.toUpperCase()}**\nЗдесь кураторы ведут обзвон и обсуждение. Итог публикуется кнопками под заявкой.` })
+            .catch(() => null);
+          await supabase
+            .from('tickets_and_reports')
+            .update({ payload: { ...payload, thread_id: appThread.id } })
+            .eq('id', ticket.id);
+        }
+      } catch { /* нет прав на ветки */ }
     }
 
     await sendLog(guild, 'family_apps', {
@@ -281,7 +297,7 @@ export async function handleRecruitInteraction(interaction) {
         rank_name: '1 | Test',
         joined_family_at: new Date().toISOString(),
         accepted_by: user.id
-      }]);
+      }], { onConflict: 'guild_id,discord_id' });
 
       await supabase
         .from('tickets_and_reports')

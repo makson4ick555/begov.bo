@@ -373,7 +373,7 @@ export async function handleScladNewsInteraction(interaction) {
 
     embed.addFields({
       name: '━━━━━━━━━━━━━━━━━━━━',
-      value: '🔥 **Заявки открыты, набор идёт на сервер Orlando (18)**',
+      value: '🔥 **Заявки открыты, набор идёт на сервер Portland**',
       inline: false
     });
 
