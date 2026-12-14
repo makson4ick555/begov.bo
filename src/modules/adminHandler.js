@@ -22,7 +22,7 @@ import {
   updatePanelConfig,
   applyBotFooter
 } from '../utils/configManager.js';
-import { sendLog } from '../utils/logger.js';
+import { sendLog, ensureLogThreads } from '../utils/logger.js';
 import { RANK_APPS_CONFIG, RANK_DIRECTIONS } from './rankAppHandler.js';
 import { CURATOR_DEPARTMENTS } from './curatorHandler.js';
 
@@ -72,7 +72,8 @@ const CHANNEL_SLOTS = {
     { label: '📣 Лог: Сборы и запросы откатов', description: 'История сборов Capt/МП и запросов откатов', value: 'channels:events_log' },
     { label: '👮 Лог: Действия стаффа и портфели', description: 'Муты, тикеты, читы, портфели, склад', value: 'channels:staff_actions' },
     { label: '🛠 Лог: Админ-панель и авто-бэкапы', description: 'Изменения настроек и еженедельные бэкапы', value: 'channels:admin_panel' },
-    { label: '🚨 Лог: Ошибки бота (bot_errors)', description: 'Технические ошибки при работе бота', value: 'channels:bot_errors' }
+    { label: '🚨 Лог: Ошибки бота (bot_errors)', description: 'Технические ошибки при работе бота', value: 'channels:bot_errors' },
+    { label: '🧵 Канал «логи» (общий, для веток)', description: 'Один канал вместо всех логов — бот сам раскладывает логи по веткам', value: 'channels:logs' }
   ]
 };
 
@@ -246,7 +247,8 @@ export async function handleAdminInteraction(interaction) {
     );
     const row2 = new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId('adm_ch_group:logs').setLabel('4. Каналы логов').setEmoji('📜').setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId('adm_ch_status').setLabel('Показать, что уже привязано').setEmoji('📋').setStyle(ButtonStyle.Success)
+      new ButtonBuilder().setCustomId('adm_ch_status').setLabel('Показать, что уже привязано').setEmoji('📋').setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId('adm_log_threads').setLabel('Логи в ветках').setEmoji('🧵').setStyle(ButtonStyle.Primary)
     );
     return interaction.reply({
       content:
@@ -327,6 +329,61 @@ export async function handleAdminInteraction(interaction) {
       components: []
     });
   }
+  if (interaction.isButton() && customId === 'adm_log_threads') {
+    const config = await getGuildConfig(guild.id);
+    const enabled = config?.log_threads === true;
+    const current = config?.channels?.logs ? `<#${config.channels.logs}>` : '*не выбран*';
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId('adm_lt_enable').setLabel(enabled ? 'Пересоздать ветки' : 'Включить').setEmoji('🧵').setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId('adm_lt_disable').setLabel('Выключить (писать в отдельные каналы)').setEmoji('📜').setStyle(ButtonStyle.Secondary)
+    );
+    return interaction.reply({
+      content:
+        `🧵 **Логи в ветках** сейчас: ${enabled ? '🟢 ВКЛ' : '⚪ ВЫКЛ'}\n` +
+        `📍 Общий канал логов: ${current}\n\n` +
+        '**Как работает:** вместо 10+ отдельных лог-каналов нужен один канал «логи». ' +
+        'Бот сам создаст в нём ветки (🪖-сборы, 🧭-кураторы, ⚠️-выговоры, 📩-заявки-в-семью и т.д.) ' +
+        'и будет раскладывать каждый лог в свою ветку. Нажми «Включить» и выбери канал:',
+      components: [row],
+      flags: MessageFlags.Ephemeral
+    });
+  }
+
+  if (interaction.isButton() && customId === 'adm_lt_enable') {
+    const picker = new ChannelSelectMenuBuilder()
+      .setCustomId('adm_lt_ch')
+      .setPlaceholder('Выбери канал «логи» — бот создаст в нём ветки...')
+      .setChannelTypes([ChannelType.GuildText]);
+    return interaction.update({
+      content: '👇 **Выбери общий канал логов** (например #логи). Существующие ветки бот подхватит, а недостающие создаст сам:',
+      components: [new ActionRowBuilder().addComponents(picker)]
+    });
+  }
+
+  if (interaction.isButton() && customId === 'adm_lt_disable') {
+    await updateGuildConfig(guild.id, 'log_threads', null, false);
+    return interaction.update({
+      content: '📜 Ветки логов **выключены**. Бот снова пишет логи в отдельные каналы (если они привязаны в разделе «4. Каналы логов»).',
+      components: []
+    });
+  }
+
+  if (interaction.isChannelSelectMenu() && customId === 'adm_lt_ch') {
+    const chId = interaction.values[0];
+    const parent = await guild.channels.fetch(chId).catch(() => null);
+    if (!parent || !parent.isTextBased()) {
+      return interaction.update({ content: '❌ Канал не найден. Попробуй ещё раз.', components: [] });
+    }
+    await updateGuildConfig(guild.id, 'channels', 'logs', chId);
+    const map = await ensureLogThreads(guild, parent);
+    await updateGuildConfig(guild.id, 'log_threads', null, true);
+    const count = new Set(Object.values(map)).size;
+    return interaction.update({
+      content: `✅ **Готово!** Канал логов: ${parent}\n🧵 Веток создано/найдено: **${count}**\n📌 Режим «логи в ветках» **ВКЛЮЧЁН** — все логи теперь падают в ${parent} по нужным веткам.\n\nОтдельные лог-каналы больше не используются — их можно удалить или скрыть.`,
+      components: []
+    });
+  }
+
   // ================= 3. КОНСТРУКТОР И МАСТЕР ПАНЕЛЕЙ (С ОБНОВЛЕНИЕМ БЕЗ ДУБЛЕЙ) =================
   if (interaction.isButton() && customId === 'adm_constructor') {
     const menu = new StringSelectMenuBuilder()
